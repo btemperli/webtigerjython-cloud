@@ -7,6 +7,7 @@ use App\Model\Visits;
 use App\Model\WtjToken;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
 
 class WtjController extends Controller
 {
@@ -17,16 +18,28 @@ class WtjController extends Controller
         return $filteredString;
     }
 
-    private function getRandomToken($whichToken) {
-        // generate new token
+    private function getRandomToken($whichToken): string
+    {
         $randomTokenIsUnique = false;
+        $randomToken = '';
+
         while (!$randomTokenIsUnique) {
             $randomToken = $this->generateRandomHashedString();
-            $existingToken = WtjToken::where($whichToken, $randomToken)->first();
-            if (!$existingToken) {
-                $randomTokenIsUnique = true;
+
+            // Versuche, einen Lock auf diesen spezifischen String für 10 Sekunden zu setzen
+            $lock = Cache::lock('lock_token_' . $randomToken, 10);
+
+            if ($lock->get()) {
+                $existingToken = WtjToken::where($whichToken, $randomToken)->first();
+
+                if (!$existingToken) {
+                    $randomTokenIsUnique = true;
+                } else {
+                    $lock->release();
+                }
             }
         }
+
         return $randomToken;
     }
 
