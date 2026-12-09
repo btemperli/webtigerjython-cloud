@@ -134,17 +134,17 @@ class ShareCoreV2 {
         el.addEventListener('copy', rememberInternalCopy);
         el.addEventListener('cut', rememberInternalCopy);
 
-        // Externes Einfügen via Paste
+        // Externes Einfügen via Paste (Capture-Phase: feuert VOR dem Ace-Editor)
         el.addEventListener('paste', (e) => {
             const text = (e.clipboardData || window.clipboardData)?.getData('text') || '';
             this.handlePotentialExternalInsert(text, 'paste');
-        });
+        }, true);
 
-        // Externes Einfügen via Drag & Drop
+        // Externes Einfügen via Drag & Drop (ebenfalls Capture-Phase)
         el.addEventListener('drop', (e) => {
             const text = e.dataTransfer?.getData('text') || '';
             this.handlePotentialExternalInsert(text, 'drop');
-        });
+        }, true);
     }
 
     handlePotentialExternalInsert(text, source) {
@@ -155,7 +155,8 @@ class ShareCoreV2 {
         if (isInternal) return;
 
         const startLine = this.adapter.getCursorLine();
-        const lineCount = text.split(/\r\n|\r|\n/).length;
+        const normalizedText = text.replace(/(\r\n|\r|\n)+$/, '');
+        const lineCount = normalizedText.split(/\r\n|\r|\n/).length;
 
         this.externalPasteMarkers.push({
             type: 'external_paste',

@@ -32,7 +32,8 @@ window.ShareAdapter = {
 
     getCursorLine() {
         const ed = this.getAceEditor();
-        return ed ? ed.getCursorPosition().row + 1 : 1;
+        if (!ed) return 1;
+        return ed.getSelectionRange().start.row + 1;
     },
 
     applyMarkers(markers) {
