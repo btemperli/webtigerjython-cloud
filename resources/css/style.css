@@ -51,7 +51,33 @@
 }
 
 .hidden {
-    display: none;
+    display: none !important;
+}
+
+.loader-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 30px 20px;
+}
+
+.loader {
+    border: 8px solid rgb(218, 244, 213);
+    border-radius: 50%;
+    border-top: 8px solid darkgreen;
+    width: 64px;
+    height: 64px;
+    animation: spinner 1s linear infinite;
+    margin: 0 0 16px 0;
+}
+
+.loader-text {
+    font-family: system-ui, sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    color: #1e293b;
+    margin: 0;
+    text-align: center;
 }
 
 .background-wrapper .close-wrapper {

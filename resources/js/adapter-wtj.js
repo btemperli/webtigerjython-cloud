@@ -83,11 +83,14 @@ window.ShareAdapter = {
         const urlBox = document.getElementById('share-wtj-url');
         const copyBtn = document.getElementById('share-wtj-copy');
         const closeBtn = document.getElementById('share-wtj-close');
+        const loaderText = document.getElementById('share-loader-text');
+        const minDelay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-        const openLoader = () => {
-            wrapper.classList.remove('hidden');
-            loader.classList.remove('hidden');
+        const openLoader = (text = 'Share-Code wird erstellt...') => {
+            if (loaderText) loaderText.textContent = text;
             form.classList.add('hidden');
+            loader.classList.remove('hidden');
+            wrapper.classList.remove('hidden');
         };
 
         const showSuccess = (shareUrl) => {
@@ -141,9 +144,10 @@ window.ShareAdapter = {
                         return;
                     }
                     this.applyMarkers(diffMarkers);
-                    openLoader();
+                    openLoader('Antwort-Link wird erstellt...');
+                    await new Promise((r) => requestAnimationFrame(r));
                     try {
-                        const data = await core.replyToCode();
+                        const [data] = await Promise.all([core.replyToCode(), minDelay(500)]);
                         showSuccess(`${this.getBaseUrl()}/${data.share_code}/${data.return_code}`);
                     } catch {
                         showError('Fehler! Bitte nochmals versuchen.');
@@ -157,9 +161,10 @@ window.ShareAdapter = {
                 mouseover: 'Erstelle Link zu diesem Code',
                 active: true,
                 click: async () => {
-                    openLoader();
+                    openLoader('Share-Code wird erstellt...');
+                    await new Promise((r) => requestAnimationFrame(r));
                     try {
-                        const data = await core.shareCode();
+                        const [data] = await Promise.all([core.shareCode(), minDelay(500)]);
                         showSuccess(`${this.getBaseUrl()}/${data.share_code}`);
                     } catch {
                         showError('Fehler! Bitte nochmals versuchen.');

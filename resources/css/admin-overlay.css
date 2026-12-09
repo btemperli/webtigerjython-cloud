@@ -118,6 +118,9 @@
 .v2-admin-content ul {
     margin: 4px 0 8px 0;
     padding-left: 18px;
+    background: transparent;
+    height: auto;
+    border: dotted 1px rgba(255, 255, 255, 0.25);
 }
 
 @media (max-width: 700px) {

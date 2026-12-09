@@ -168,39 +168,57 @@ class ShareCoreV2 {
     }
 
     /* -------------------------------------------------------------------------
-     * 3. Fokus- & Tab-Wechsel
+     * 3. Fokus- & Tab-Wechsel (inkl. hasFocus-Fallback & Flush vor dem Teilen)
      * ---------------------------------------------------------------------- */
     bindVisibilityEvents() {
-        const markAway = () => {
+        const markAway = (reason = 'blur') => {
             if (!this.blurTimestamp) {
                 this.blurTimestamp = Date.now();
+                this.blurReason = reason;
             }
         };
 
         const markBack = () => {
-            if (!this.blurTimestamp) return;
-            const durationMs = Date.now() - this.blurTimestamp;
-            this.blurTimestamp = null;
-
-            // Erst ab 2 Sekunden Abwesenheit loggen
-            if (durationMs >= 2000) {
-                this.telemetry.tab_switches.push({
-                    at: Date.now(),
-                    duration_ms: durationMs,
-                });
-            }
+            this.flushPendingBlur();
         };
 
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
-                markAway();
+                markAway('tab_hidden');
             } else {
                 markBack();
             }
         });
 
-        window.addEventListener('blur', markAway);
+        window.addEventListener('blur', () => markAway('window_blur'));
         window.addEventListener('focus', markBack);
+
+        // Sicherheitsnetz für Browser/OS-Konstellationen, bei denen blur/focus verzögert feuert
+        setInterval(() => {
+            if (document.hidden || !document.hasFocus()) {
+                markAway(document.hidden ? 'tab_hidden' : 'window_blur');
+            } else if (this.blurTimestamp) {
+                markBack();
+            }
+        }, 500);
+    }
+
+    flushPendingBlur() {
+        if (!this.blurTimestamp) return;
+
+        const durationMs = Date.now() - this.blurTimestamp;
+        const reason = this.blurReason || 'blur';
+        this.blurTimestamp = null;
+        this.blurReason = null;
+
+        // Ab 800 ms Abwesenheit protokollieren
+        if (durationMs >= 800) {
+            this.telemetry.tab_switches.push({
+                at: Date.now(),
+                duration_ms: durationMs,
+                reason: reason,
+            });
+        }
     }
 
     /* -------------------------------------------------------------------------
@@ -261,6 +279,7 @@ class ShareCoreV2 {
     }
 
     async shareCode() {
+        this.flushPendingBlur();
         const payload = {
             code: this.adapter.getCode(),
             editor_type: this.adapter.editorType,
