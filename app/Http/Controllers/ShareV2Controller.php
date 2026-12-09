@@ -9,13 +9,14 @@ use App\Model\V2\VisitV2;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Cookie;
 
 class ShareV2Controller extends Controller
 {
     // Erlaubte Frontends -> Mapping auf Blade-Views
     private const EDITOR_VIEWS = [
-        'wtj' => 'v2/webtigerjython',
-        'wtp' => 'v2/webtigerpython',
+        'wtj' => 'original/webtigerjython',
+        'wtp' => 'original/webtigerpython',
     ];
 
     /**
@@ -150,9 +151,14 @@ class ShareV2Controller extends Controller
         $rawCode = $request->input('code');
         $blob = $this->findOrCreateBlob($rawCode);
 
+        $parentShareCode = $request->input('parent_share_code');
         $parentId = null;
-        if ($request->filled('parent_share_code')) {
-            $parentId = ShareV2::where('share_code', $request->input('parent_share_code'))->value('id');
+
+        if ($parentShareCode) {
+            $parentId = ShareV2::where('share_code', $parentShareCode)->value('id');
+            if (!$parentId) {
+                return response()->json(['error' => 'Ursprungscode nicht gefunden'], 404);
+            }
         }
 
         $markers = $request->input('markers', []);
@@ -180,13 +186,29 @@ class ShareV2Controller extends Controller
         ]);
 
         return response()->json([
-            'share_code' => $share->share_code,
+            'share_code' => $parentShareCode ?: $share->share_code,
+            'return_code' => $parentShareCode ? $share->share_code : null,
             'uuid' => $uuidValue,
         ]);
     }
 
     /**
-     * Lädt ein gespeichertes Programm im passenden Frontend (WTJ oder WTP).
+     * Leerer Editor für Version 2 (z. B. unter /v2)
+     */
+    public function index(Request $request)
+    {
+        $isAdmin = $this->isAdmin($request);
+
+        return view(self::EDITOR_VIEWS['wtj'], [
+            'is_v2' => true,
+            'editor_type' => 'wtj',
+            'return' => false,
+            'is_admin' => $isAdmin,
+        ]);
+    }
+
+    /**
+     * Ausgabe eines bestehenden v2-Codes oder einer v2-Antwort (analog wtj_get_code / wtj_get_return_code)
      */
     public function show(Request $request, string $shareCode, ?string $returnCode = null)
     {
@@ -204,11 +226,15 @@ class ShareV2Controller extends Controller
 
         if (!$share) {
             $displayCode = $returnCode ? "$shareCode/$returnCode" : $shareCode;
-            return response('<h1>Code nicht gefunden</h1><p>Der Code <b>' . e($displayCode) . '</b> existiert nicht.</p>', 404);
+            return response(
+                '<h1>Code nicht gefunden</h1><br>Der Code <b>' . e($displayCode) . '</b> existiert nicht im System.',
+                404
+            );
         }
 
         $isAdmin = $this->isAdmin($request);
 
+        // Lernende sehen nur teacher_diff; Admins sehen zusätzlich external_paste
         $visibleMarkers = collect($share->markers ?? [])
             ->filter(fn ($m) => $isAdmin || (($m['type'] ?? '') === 'teacher_diff'))
             ->values()
@@ -217,12 +243,15 @@ class ShareV2Controller extends Controller
         $viewName = self::EDITOR_VIEWS[$share->editor_type] ?? self::EDITOR_VIEWS['wtj'];
 
         return view($viewName, [
+            'is_v2' => true,
+            'editor_type' => $share->editor_type,
+            'share_id' => $shareCode,
+            'return_id' => $returnCode,
             'share_code' => $shareCode,
             'return_code' => $returnCode,
-            'is_return' => $returnCode !== null,
-            'editor_type' => $share->editor_type,
             'code' => $share->blob->content,
             'markers' => $visibleMarkers,
+            'return' => $returnCode !== null,
             'is_admin' => $isAdmin,
             'telemetry' => $isAdmin ? $share->telemetry : null,
             'visits' => $isAdmin ? $share->visits()->orderBy('created_at')->get() : null,
@@ -234,6 +263,13 @@ class ShareV2Controller extends Controller
      */
     public function recordVisit(Request $request)
     {
+        if ($this->isAdmin($request)) {
+            return response()->json([
+                'uuid' => $request->input('uuid'),
+                'ignored' => true,
+            ]);
+        }
+
         $this->validate($request, [
             'share_code' => 'required|string|size:8',
             'uuid' => 'nullable|uuid',
@@ -264,13 +300,60 @@ class ShareV2Controller extends Controller
         return response()->json(['uuid' => $uuidValue]);
     }
 
+    public function showLoginForm(Request $request)
+    {
+        if ($this->isAdmin($request)) {
+            return redirect('/admin/v2');
+        }
+
+        return view('v2/admin_login', [
+            'error' => $request->query('error') ? 'Ungültiges Passwort.' : null,
+        ]);
+    }
+
+    public function login(Request $request)
+    {
+        $secret = env('ADMIN_LOG_PASSWORD');
+        $input = (string) $request->input('password', '');
+
+        if (!$secret || !hash_equals($secret, $input)) {
+            return redirect('/admin/v2/login?error=1');
+        }
+
+        $token = hash_hmac('sha256', 'admin_session_v2', $secret);
+
+        // Cookie ist 12 Stunden gültig, per JS nicht auslesbar (HttpOnly)
+        $cookie = Cookie::create('wtj_admin_token')
+            ->withValue($token)
+            ->withExpires(time() + 43200)
+            ->withPath('/')
+            ->withSecure($request->isSecure())
+            ->withHttpOnly(true)
+            ->withSameSite('lax');
+
+        return redirect('/admin/v2')->withCookie($cookie);
+    }
+
+    public function logout(Request $request)
+    {
+        $cookie = Cookie::create('wtj_admin_token')
+            ->withValue('')
+            ->withExpires(time() - 3600)
+            ->withPath('/')
+            ->withSecure($request->isSecure())
+            ->withHttpOnly(true)
+            ->withSameSite('lax');
+
+        return redirect('/admin/v2/login')->withCookie($cookie);
+    }
+
     /**
      * Admin-Dashboard: Letzte 500 Programme inkl. eindeutiger Besucher und Duplikat-Zähler.
      */
     public function adminDashboard(Request $request)
     {
         if (!$this->isAdmin($request)) {
-            return response('Zugriff verweigert.', 403);
+            return redirect('/admin/v2/login');
         }
 
         $shares = ShareV2::query()

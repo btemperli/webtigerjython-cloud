@@ -1,0 +1,72 @@
+<div class="v2-admin-bar">
+    <details>
+        <summary>
+            <strong>Admin v2</strong>
+            <span>Code: <code>{{ share_code }}{% if return_code %}/{{ return_code }}{% endif %}</code></span>
+            <span>Besucher: <strong>{{ visits|length }}</strong></span>
+            {% if telemetry %}
+                <span>Tasten: <strong>{{ telemetry.keystrokes|default('-') }}</strong></span>
+                <span>Runs: <strong>{{ telemetry.runs|default('-') }}</strong></span>
+                <span>Tab-Wechsel: <strong>{{ telemetry.tab_switches|default([])|length }}</strong></span>
+            {% endif %}
+            <a href="/admin/v2" target="_blank" style="margin-left:auto;">Dashboard &rarr;</a>
+        </summary>
+
+        <div class="v2-admin-content">
+            {# 1. Besucher-Liste #}
+            <div class="v2-admin-section">
+                <h4>Besuche ({{ visits|length }})</h4>
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Zeit</th>
+                        <th>Rolle</th>
+                        <th>UUID (gekürzt)</th>
+                        <th>IP</th>
+                        <th>Auflösung</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for v in visits %}
+                        <tr>
+                            <td>{{ v.created_at|date('d.m.Y H:i:s', 'Europe/Zurich') }}</td>
+                            <td>{{ v.is_creator ? 'CREATOR' : 'VISITOR' }}</td>
+                            <td title="{{ v.uuid }}"><code>{{ v.uuid|slice(0, 8) }}</code></td>
+                            <td>{{ v.ip_address|default('-') }}</td>
+                            <td>{{ v.screen_res|default('-') }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {# 2. Externe Pastes & Tab-Wechsel #}
+            <div class="v2-admin-section">
+                <h4>Auffälligkeiten</h4>
+                {% set pastes = markers|default([])|filter(m => m.type == 'external_paste') %}
+                {% if pastes is not empty %}
+                    <p><strong>Externe Pastes ({{ pastes|length }}):</strong></p>
+                    <ul>
+                        {% for p in pastes %}
+                            <li>
+                                Zeilen {{ p.startLine }}–{{ p.endLine }}
+                                ({{ p.length }} Zeichen, via {{ p.source|default('paste') }})
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p>Keine externen Pastes erkannt.</p>
+                {% endif %}
+
+                {% if telemetry.tab_switches is defined and telemetry.tab_switches is not empty %}
+                    <p><strong>Tab-Wechsel ({{ telemetry.tab_switches|length }}):</strong></p>
+                    <ul>
+                        {% for ts in telemetry.tab_switches %}
+                            <li>{{ (ts.duration_ms / 1000)|round(1) }} Sek. abwesend</li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            </div>
+        </div>
+    </details>
+</div>

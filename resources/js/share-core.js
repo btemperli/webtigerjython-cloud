@@ -1,0 +1,320 @@
+class ShareCoreV2 {
+    constructor(adapter, config = {}) {
+        this.adapter = adapter;
+
+        const baseUrl = typeof adapter.getBaseUrl === 'function'
+            ? adapter.getBaseUrl()
+            : '';
+
+        this.config = {
+            apiBase: config.apiBase || `${baseUrl}/api/v2`,
+            shareCode: config.shareCode || null,
+            returnCode: config.returnCode || null,
+            initialCode: config.initialCode || '',
+            markers: Array.isArray(config.markers) ? config.markers : [],
+            isAdmin: Boolean(config.isAdmin),
+            pasteMinLength: config.pasteMinLength ?? 10,
+        };
+
+        this.uuid = this.loadOrCreateUuid();
+        this.internalClipboard = [];
+        this.blurTimestamp = null;
+        this.externalPasteMarkers = [];
+
+        this.telemetry = {
+            keystrokes: 0,
+            runs: 0,
+            tab_switches: [],
+            started_at: Date.now(),
+        };
+    }
+
+    init() {
+        this.bindEditorEvents();
+        this.bindVisibilityEvents();
+
+        if (typeof this.adapter.onRun === 'function') {
+            this.adapter.onRun(() => {
+                this.telemetry.runs += 1;
+            });
+        }
+
+        if (this.config.initialCode) {
+            this.adapter.setCode(this.config.initialCode);
+        }
+
+        if (this.config.markers.length > 0) {
+            this.adapter.applyMarkers(this.config.markers);
+        }
+
+        const activeCode = this.config.returnCode || this.config.shareCode;
+        if (activeCode && !this.config.isAdmin) {
+            this.recordVisit(activeCode);
+        }
+
+        if (typeof this.adapter.mountUI === 'function') {
+            this.adapter.mountUI(this);
+        }
+    }
+
+    /* -------------------------------------------------------------------------
+     * 1. Redundante Browser-UUID (localStorage + Cookie)
+     * ---------------------------------------------------------------------- */
+    loadOrCreateUuid() {
+        const key = 'wtj_v2_uuid';
+        let uuid = null;
+
+        try {
+            uuid = localStorage.getItem(key);
+        } catch {
+            // Ignorieren, falls Storage blockiert ist
+        }
+
+        if (!uuid) {
+            uuid = this.getCookie(key);
+        }
+
+        if (!uuid) {
+            uuid = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+                ? crypto.randomUUID()
+                : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+                    const r = Math.random() * 16 | 0;
+                    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+                });
+        }
+
+        this.persistUuid(key, uuid);
+        return uuid;
+    }
+
+    persistUuid(key, uuid) {
+        try {
+            localStorage.setItem(key, uuid);
+        } catch {
+            // Ignorieren
+        }
+        document.cookie = `${key}=${encodeURIComponent(uuid)}; max-age=31536000; path=/; SameSite=Lax`;
+    }
+
+    getCookie(name) {
+        const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
+        return match ? decodeURIComponent(match[2]) : null;
+    }
+
+    /* -------------------------------------------------------------------------
+     * 2. Copy-Paste, Drag-and-Drop & Keystrokes
+     * ---------------------------------------------------------------------- */
+    bindEditorEvents() {
+        const el = this.adapter.getEditorElement();
+        if (!el) return;
+
+        // Tastendrücke zählen (nur inhaltliche Eingaben)
+        el.addEventListener('keydown', (e) => {
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Tab') {
+                this.telemetry.keystrokes += 1;
+            }
+        });
+
+        // Internes Clipboard merken, um eigenes Verschieben nicht falsch zu markieren
+        const rememberInternalCopy = () => {
+            const selected = (typeof this.adapter.getSelectedText === 'function'
+                ? this.adapter.getSelectedText()
+                : '') || window.getSelection()?.toString() || '';
+
+            const trimmed = selected.trim();
+            if (trimmed) {
+                this.internalClipboard.unshift(trimmed);
+                if (this.internalClipboard.length > 5) {
+                    this.internalClipboard.pop();
+                }
+            }
+        };
+
+        el.addEventListener('copy', rememberInternalCopy);
+        el.addEventListener('cut', rememberInternalCopy);
+
+        // Externes Einfügen via Paste
+        el.addEventListener('paste', (e) => {
+            const text = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+            this.handlePotentialExternalInsert(text, 'paste');
+        });
+
+        // Externes Einfügen via Drag & Drop
+        el.addEventListener('drop', (e) => {
+            const text = e.dataTransfer?.getData('text') || '';
+            this.handlePotentialExternalInsert(text, 'drop');
+        });
+    }
+
+    handlePotentialExternalInsert(text, source) {
+        const trimmed = text.trim();
+        if (trimmed.length < this.config.pasteMinLength) return;
+
+        const isInternal = this.internalClipboard.some((item) => item === trimmed);
+        if (isInternal) return;
+
+        const startLine = this.adapter.getCursorLine();
+        const lineCount = text.split(/\r\n|\r|\n/).length;
+
+        this.externalPasteMarkers.push({
+            type: 'external_paste',
+            source: source,
+            startLine: startLine,
+            endLine: startLine + lineCount - 1,
+            length: trimmed.length,
+            timestamp: Date.now(),
+        });
+    }
+
+    /* -------------------------------------------------------------------------
+     * 3. Fokus- & Tab-Wechsel
+     * ---------------------------------------------------------------------- */
+    bindVisibilityEvents() {
+        const markAway = () => {
+            if (!this.blurTimestamp) {
+                this.blurTimestamp = Date.now();
+            }
+        };
+
+        const markBack = () => {
+            if (!this.blurTimestamp) return;
+            const durationMs = Date.now() - this.blurTimestamp;
+            this.blurTimestamp = null;
+
+            // Erst ab 2 Sekunden Abwesenheit loggen
+            if (durationMs >= 2000) {
+                this.telemetry.tab_switches.push({
+                    at: Date.now(),
+                    duration_ms: durationMs,
+                });
+            }
+        };
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                markAway();
+            } else {
+                markBack();
+            }
+        });
+
+        window.addEventListener('blur', markAway);
+        window.addEventListener('focus', markBack);
+    }
+
+    /* -------------------------------------------------------------------------
+     * 4. Diff-Erkennung für Lehrer-Antworten (jsdiff)
+     * ---------------------------------------------------------------------- */
+    computeTeacherDiffMarkers(originalCode, newCode) {
+        if (typeof Diff === 'undefined') {
+            console.warn('jsdiff ist nicht geladen – keine Diff-Marker erstellt.');
+            return [];
+        }
+
+        const normOld = (originalCode || '').replace(/\r\n/g, '\n');
+        const normNew = (newCode || '').replace(/\r\n/g, '\n');
+        const changes = Diff.diffLines(normOld, normNew);
+
+        const markers = [];
+        let currentLine = 1;
+
+        for (const part of changes) {
+            const lineCount = part.count || 0;
+            if (part.added) {
+                markers.push({
+                    type: 'teacher_diff',
+                    startLine: currentLine,
+                    endLine: currentLine + lineCount - 1,
+                });
+                currentLine += lineCount;
+            } else if (!part.removed) {
+                currentLine += lineCount;
+            }
+        }
+
+        return markers;
+    }
+
+    /* -------------------------------------------------------------------------
+     * 5. API-Aufrufe (Teilen, Antworten, Besuch)
+     * ---------------------------------------------------------------------- */
+    async postJson(endpoint, payload) {
+        const res = await fetch(`${this.config.apiBase}${endpoint}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+            },
+            body: JSON.stringify(payload),
+        });
+
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+
+        return await res.json();
+    }
+
+    getScreenResolution() {
+        return `${window.screen.width}x${window.screen.height}`;
+    }
+
+    async shareCode() {
+        const payload = {
+            code: this.adapter.getCode(),
+            editor_type: this.adapter.editorType,
+            uuid: this.uuid,
+            screen_res: this.getScreenResolution(),
+            markers: this.externalPasteMarkers,
+            telemetry: {
+                ...this.telemetry,
+                duration_ms: Date.now() - this.telemetry.started_at,
+            },
+        };
+
+        const data = await this.postJson('/share', payload);
+        if (data.uuid) {
+            this.uuid = data.uuid;
+            this.persistUuid('wtj_v2_uuid', this.uuid);
+        }
+        return data; // { share_code, uuid }
+    }
+
+    async replyToCode() {
+        const newCode = this.adapter.getCode();
+        const diffMarkers = this.computeTeacherDiffMarkers(this.config.initialCode, newCode);
+
+        const payload = {
+            code: newCode,
+            editor_type: this.adapter.editorType,
+            uuid: this.uuid,
+            parent_share_code: this.config.shareCode,
+            screen_res: this.getScreenResolution(),
+            markers: diffMarkers,
+        };
+
+        const data = await this.postJson('/share', payload);
+        if (data.uuid) {
+            this.uuid = data.uuid;
+            this.persistUuid('wtj_v2_uuid', this.uuid);
+        }
+        return data; // { share_code, return_code, uuid }
+    }
+
+    async recordVisit(activeShareCode) {
+        try {
+            const data = await this.postJson('/visit', {
+                share_code: activeShareCode,
+                uuid: this.uuid,
+                screen_res: this.getScreenResolution(),
+            });
+            if (data.uuid) {
+                this.uuid = data.uuid;
+                this.persistUuid('wtj_v2_uuid', this.uuid);
+            }
+        } catch (err) {
+            console.warn('Visit-Tracking fehlgeschlagen:', err);
+        }
+    }
+}

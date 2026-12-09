@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard – v2</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #f8fafc; color: #1e293b; margin: 0; padding: 1.5rem; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; }
+        .header h1 { margin: 0; font-size: 1.4rem; }
+        .btn-logout { background: #e2e8f0; border: none; padding: 0.45rem 0.9rem; border-radius: 4px; cursor: pointer; font-weight: 600; }
+        table { width: 100%; border-collapse: collapse; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.06); font-size: 0.9rem; }
+        th, td { padding: 0.6rem 0.75rem; border-bottom: 1px solid #e2e8f0; text-align: left; }
+        th { background: #f1f5f9; font-weight: 600; position: sticky; top: 0; }
+        tr:hover { background: #f8fafc; }
+        .code-link { font-family: monospace; font-weight: 700; color: #1d4ed8; text-decoration: none; font-size: 0.95rem; }
+        .code-link:hover { text-decoration: underline; }
+        .badge { display: inline-block; padding: 0.15rem 0.45rem; border-radius: 4px; font-size: 0.75rem; font-weight: 600; }
+        .badge-wtj { background: #dbeafe; color: #1e40af; }
+        .badge-wtp { background: #ede9fe; color: #5b21b6; }
+        .badge-reply { background: #f1f5f9; color: #475569; margin-left: 4px; }
+        .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; }
+        .dot-0 { background: #22c55e; }
+        .dot-1 { background: #eab308; }
+        .dot-2 { background: #ef4444; }
+        .alert-cell { background: #fee2e2; color: #991b1b; font-weight: 700; }
+        .muted { color: #64748b; font-size: 0.82rem; }
+        .pagination { margin-top: 1.25rem; display: flex; gap: 0.5rem; align-items: center; }
+        .pagination a, .pagination span { padding: 0.4rem 0.75rem; background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; text-decoration: none; color: #1e293b; }
+        .pagination .active { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
+    </style>
+</head>
+<body>
+<div class="header">
+    <div>
+        <h1>Share Dashboard v2</h1>
+        <span class="muted">
+                Gesamt: {{ shares.total() }} Programme (Seite {{ shares.currentPage() }} von {{ shares.lastPage() }})
+            </span>
+    </div>
+    <form method="POST" action="/admin/v2/logout">
+        <button type="submit" class="btn-logout">Abmelden</button>
+    </form>
+</div>
+
+<table>
+    <thead>
+    <tr>
+        <th>Code</th>
+        <th>Erstellt</th>
+        <th>Ampel</th>
+        <th>Eindeutige Besucher</th>
+        <th>Duplikate (andere UUIDs)</th>
+        <th>Zeichen / Tasten</th>
+        <th>Runs / Tab-Wechsel</th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for share in shares %}
+        {% set t = share.telemetry ?? {} %}
+        {% set keystrokes = t.keystrokes ?? '-' %}
+        {% set runs = t.runs ?? '-' %}
+        {% set tabSwitches = t.tab_switches is defined ? t.tab_switches|length : 0 %}
+        {% set pasteCount = share.markers|default([])|filter(m => m.type == 'external_paste')|length %}
+
+        <tr>
+            <td>
+                <a class="code-link" href="/{{ share.share_code }}" target="_blank">{{ share.share_code }}</a>
+                <span class="badge badge-{{ share.editor_type }}">{{ share.editor_type|upper }}</span>
+                {% if share.parent_share_id %}
+                    <span class="badge badge-reply">Antwort</span>
+                {% endif %}
+            </td>
+            <td>{{ share.created_at|date('d.m.Y H:i', 'Europe/Zurich') }}</td>
+            <td>
+                <span class="dot dot-{{ share.suspicion_level }}" title="Level {{ share.suspicion_level }}"></span>
+                {% if pasteCount > 0 %}
+                    <span class="muted">({{ pasteCount }} Paste{{ pasteCount > 1 ? 's' : '' }})</span>
+                {% endif %}
+            </td>
+            <td class="{{ share.unique_visitors_count > 1 ? 'alert-cell' : '' }}">
+                {{ share.unique_visitors_count }}
+                <span class="muted">({{ share.total_visits_count }} Aufrufe)</span>
+            </td>
+            <td class="{{ share.other_creators_exact_count > 0 ? 'alert-cell' : '' }}">
+                {{ share.other_creators_exact_count }}
+            </td>
+            <td>
+                {{ share.blob.char_length ?? 0 }} Z. / {{ keystrokes }} T.
+            </td>
+            <td>
+                {{ runs }} Runs / {{ tabSwitches }} Tabs
+            </td>
+        </tr>
+    {% else %}
+        <tr>
+            <td colspan="7" class="muted">Noch keine Programme gespeichert.</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<div class="pagination">
+    {% if shares.onFirstPage() %}
+        <span class="muted">&laquo; Zurück</span>
+    {% else %}
+        <a href="{{ shares.previousPageUrl() }}">&laquo; Zurück</a>
+    {% endif %}
+
+    <span class="active">Seite {{ shares.currentPage() }}</span>
+
+    {% if shares.hasMorePages() %}
+        <a href="{{ shares.nextPageUrl() }}">Weiter &raquo;</a>
+    {% else %}
+        <span class="muted">Weiter &raquo;</span>
+    {% endif %}
+</div>
+</body>
+</html>

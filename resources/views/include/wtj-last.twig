@@ -1,6 +1,30 @@
+<script src="https://cdn.jsdelivr.net/npm/diff@5/dist/diff.min.js"></script>
+<script src="/assets/js/share-core.js"></script>
+<script src="/assets/js/adapter-{{ editor_type|default('wtj') }}.js"></script>
+
+{% if is_v2 %}
+
+<script>
+    window.addEventListener('DOMContentLoaded', () => {
+        const adapter = window.ShareAdapter; // Jeder Adapter registriert sich als window.ShareAdapter
+        if (!adapter) return;
+
+        window.shareCore = new ShareCoreV2(adapter, {
+            shareCode: {{ share_code|default(null)|json_encode|raw }},
+            returnCode: {{ return_code|default(null)|json_encode|raw }},
+            initialCode: {{ code|default('')|json_encode|raw }},
+            markers: {{ markers|default([])|json_encode|raw }},
+            isAdmin: {{ is_admin|default(false)|json_encode|raw }},
+        });
+
+        window.shareCore.init();
+    });
+</script>
+
+{% else %}
+{# version 1.0 #}
 <script>
     // handle here all the changes on the editor itself
-
     function setCodeMarkings(markings) {
         const Range = ace.require('ace/range').Range;
 
@@ -23,8 +47,9 @@
             editor.setReadOnly(true);
         }
 
-        handleUiidVisitors();
+{#        handleUiidVisitors();#}
     }
 
     document.addEventListener( "DOMContentLoaded", afterLoadingWTJ);
 </script>
+{% endif %}

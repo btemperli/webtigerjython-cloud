@@ -1,0 +1,127 @@
+.v2-admin-bar {
+    position: fixed;
+    top: 10px;
+    right: 14px;
+    z-index: 9999;
+    max-width: calc(100vw - 28px);
+    background: #1e293b;
+    color: #f8fafc !important;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.35);
+    border: 1px solid #475569;
+}
+
+/* Verhindert, dass WTJ-Stylesheets Tabellen oder Texte schwarz färben */
+.v2-admin-bar summary,
+.v2-admin-bar p,
+.v2-admin-bar li,
+.v2-admin-bar span,
+.v2-admin-bar strong,
+.v2-admin-bar table,
+.v2-admin-bar th,
+.v2-admin-bar td {
+    color: #f8fafc !important;
+    background: transparent !important;
+}
+
+.v2-admin-bar details {
+    padding: 7px 12px;
+}
+
+.v2-admin-bar details[open] {
+    width: min(780px, calc(100vw - 28px));
+    padding: 10px 14px;
+}
+
+.v2-admin-bar summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.v2-admin-bar summary::-webkit-details-marker {
+    display: none;
+}
+
+.v2-admin-bar summary::before {
+    content: "▸";
+    font-size: 11px;
+    color: #cbd5e1;
+}
+
+.v2-admin-bar details[open] summary::before {
+    content: "▾";
+}
+
+.v2-admin-bar code {
+    background: #0f172a !important;
+    color: #e2e8f0 !important;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+.v2-admin-bar a {
+    color: #93c5fd !important;
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.v2-admin-bar a:hover {
+    text-decoration: underline;
+}
+
+.v2-admin-content {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 16px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #475569;
+    max-height: 55vh;
+    overflow-y: auto;
+}
+
+.v2-admin-content h4 {
+    margin: 0 0 6px 0;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #cbd5e1 !important;
+}
+
+.v2-admin-content table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+.v2-admin-content th {
+    font-weight: 600;
+    color: #cbd5e1 !important;
+}
+
+.v2-admin-content th,
+.v2-admin-content td {
+    padding: 5px 6px;
+    border-bottom: 1px solid #334155;
+    text-align: left;
+}
+
+.v2-admin-content ul {
+    margin: 4px 0 8px 0;
+    padding-left: 18px;
+}
+
+@media (max-width: 700px) {
+    .v2-admin-content {
+        grid-template-columns: 1fr;
+    }
+}
