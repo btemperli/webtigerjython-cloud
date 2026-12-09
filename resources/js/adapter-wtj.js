@@ -45,13 +45,18 @@ window.ShareAdapter = {
         markers.forEach((m) => {
             const cssClass = (m.type === 'external_paste')
                 ? 'marker-external-paste'
-                : 'ace-new-code'; // Deine bestehende grüne Klasse aus v1
+                : 'ace-new-code';
 
             const startRow = Math.max(0, (m.startLine || 1) - 1);
             const endRow = Math.max(startRow, (m.endLine || m.startLine || 1) - 1);
-            const range = new Range(startRow, 0, endRow, 1);
 
-            ed.session.addMarker(range, cssClass, 'fullLine', true);
+            const hasCols = (m.startCol !== undefined && m.endCol !== undefined);
+            const range = hasCols
+                ? new Range(startRow, m.startCol, endRow, m.endCol)
+                : new Range(startRow, 0, endRow, 1);
+
+            const markerType = hasCols ? 'text' : 'fullLine';
+            ed.session.addMarker(range, cssClass, markerType, true);
         });
 
         ed.selection.setRange(new Range(0, 0, 0, 0));

@@ -44,4 +44,13 @@ class ShareV2 extends Model
     {
         return $this->hasMany(VisitV2::class, 'share_id');
     }
+
+    public function getUrlAttribute(): string
+    {
+        if ($this->parent_share_id && $this->parent) {
+            return '/' . $this->parent->share_code . '/' . $this->share_code;
+        }
+
+        return '/' . $this->share_code;
+    }
 }

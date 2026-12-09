@@ -233,22 +233,36 @@ class ShareCoreV2 {
 
         const normOld = (originalCode || '').replace(/\r\n/g, '\n');
         const normNew = (newCode || '').replace(/\r\n/g, '\n');
-        const changes = Diff.diffLines(normOld, normNew);
+        const changes = Diff.diffChars(normOld, normNew);
 
         const markers = [];
-        let currentLine = 1;
+        let line = 1;
+        let col = 0;
 
         for (const part of changes) {
-            const lineCount = part.count || 0;
+            if (part.removed) {
+                continue;
+            }
+
+            const startLine = line;
+            const startCol = col;
+
+            const lines = part.value.split('\n');
+            if (lines.length === 1) {
+                col += lines[0].length;
+            } else {
+                line += lines.length - 1;
+                col = lines[lines.length - 1].length;
+            }
+
             if (part.added) {
                 markers.push({
                     type: 'teacher_diff',
-                    startLine: currentLine,
-                    endLine: currentLine + lineCount - 1,
+                    startLine: startLine,
+                    startCol: startCol,
+                    endLine: line,
+                    endCol: col,
                 });
-                currentLine += lineCount;
-            } else if (!part.removed) {
-                currentLine += lineCount;
             }
         }
 

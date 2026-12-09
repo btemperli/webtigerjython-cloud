@@ -1,6 +1,7 @@
 .ace-new-code {
     position: absolute;
     background-color: rgba(90, 190, 30, 0.3);
+    border-radius: 2px;
 }
 
 #logo-name {

@@ -358,23 +358,81 @@ class ShareV2Controller extends Controller
 
         $shares = ShareV2::query()
             ->select('v2_shares.*')
-            ->with(['blob:id,normalized_hash,char_length'])
-            // Anzahl eindeutiger Browser-UUIDs (nutzt Index share_id + uuid)
+            ->with([
+                'blob:id,exact_hash,normalized_hash,char_length',
+                'parent:id,share_code', // <-- neu
+            ])
             ->withCount([
                 'visits as total_visits_count',
                 'visits as unique_visitors_count' => function ($query) {
                     $query->select(DB::raw('COUNT(DISTINCT uuid)'));
                 },
             ])
-            // Anzahl anderer Ersteller mit exakt demselben Code-Blob
-            ->selectSub(function ($query) {
-                $query->from('v2_shares as s2')
-                    ->selectRaw('COUNT(DISTINCT s2.creator_uuid)')
-                    ->whereColumn('s2.blob_id', 'v2_shares.blob_id')
-                    ->whereColumn('s2.creator_uuid', '!=', 'v2_shares.creator_uuid');
-            }, 'other_creators_exact_count')
             ->orderByDesc('v2_shares.created_at')
             ->paginate(500);
+
+        // Alle relevanten Blob-IDs und normalisierten Hashes der aktuellen Seite sammeln
+        $blobIds = $shares->pluck('blob_id')->filter()->unique()->values();
+        $normHashes = $shares->pluck('blob.normalized_hash')->filter()->unique()->values();
+
+        // Alle verknüpften Abgaben in EINER Query chronologisch aufsteigend laden
+        $relatedShares = ShareV2::query()
+            ->with('parent:id,share_code') // <-- neu
+            ->select([
+                'v2_shares.id',
+                'v2_shares.share_code',
+                'v2_shares.parent_share_id', // <-- neu, damit die Relation greift
+                'v2_shares.blob_id',
+                'v2_shares.creator_uuid',
+                'v2_shares.created_at',
+                'v2_code_blobs.normalized_hash',
+            ])
+            ->join('v2_code_blobs', 'v2_code_blobs.id', '=', 'v2_shares.blob_id')
+            ->where(function ($q) use ($blobIds, $normHashes) {
+                $q->whereIn('v2_shares.blob_id', $blobIds)
+                    ->orWhereIn('v2_code_blobs.normalized_hash', $normHashes);
+            })
+            ->orderBy('v2_shares.created_at')
+            ->orderBy('v2_shares.id')
+            ->get();
+
+        $byBlobId = $relatedShares->groupBy('blob_id');
+        $byNormHash = $relatedShares->groupBy('normalized_hash');
+
+        // Ursprung und Geschwister-Shares direkt an jedes Share-Objekt hängen
+        $shares->getCollection()->transform(function ($share) use ($byBlobId, $byNormHash) {
+            $exactGroup = $byBlobId->get($share->blob_id, collect());
+            $normHash = $share->blob->normalized_hash ?? null;
+            $normGroup = $normHash ? $byNormHash->get($normHash, collect()) : collect();
+
+            // 1. Frühestes exaktes Vorkommen (falls nicht das aktuelle Programm selbst)
+            $firstExact = $exactGroup->first();
+            $share->first_exact = ($firstExact && $firstExact->id !== $share->id) ? $firstExact : null;
+
+            // 2. Alle anderen exakten Verknüpfungen
+            $share->exact_links = $exactGroup
+                ->where('id', '!=', $share->id)
+                ->map(function ($item) use ($share) {
+                    $item->is_other_user = ($item->creator_uuid !== $share->creator_uuid);
+                    return $item;
+                })
+                ->values();
+
+            // 3. Frühestes normalisiertes Vorkommen (falls Kommentar/Leerzeilen geändert wurden)
+            $firstNorm = $normGroup->first();
+            $share->first_normalized = ($firstNorm && $firstNorm->blob_id !== $share->blob_id) ? $firstNorm : null;
+
+            // 4. Alle ähnlichen Verknüpfungen (gleicher normalized_hash, aber anderer Blob)
+            $share->normalized_links = $normGroup
+                ->where('blob_id', '!=', $share->blob_id)
+                ->map(function ($item) use ($share) {
+                    $item->is_other_user = ($item->creator_uuid !== $share->creator_uuid);
+                    return $item;
+                })
+                ->values();
+
+            return $share;
+        });
 
         return view('v2/admin', [
             'shares' => $shares,

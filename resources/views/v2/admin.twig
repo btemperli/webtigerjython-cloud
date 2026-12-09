@@ -10,8 +10,8 @@
         .header h1 { margin: 0; font-size: 1.4rem; }
         .btn-logout { background: #e2e8f0; border: none; padding: 0.45rem 0.9rem; border-radius: 4px; cursor: pointer; font-weight: 600; }
         table { width: 100%; border-collapse: collapse; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.06); font-size: 0.9rem; }
-        th, td { padding: 0.6rem 0.75rem; border-bottom: 1px solid #e2e8f0; text-align: left; }
-        th { background: #f1f5f9; font-weight: 600; position: sticky; top: 0; }
+        th, td { padding: 0.6rem 0.75rem; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
+        th { background: #f1f5f9; font-weight: 600; position: sticky; top: 0; z-index: 10; }
         tr:hover { background: #f8fafc; }
         .code-link { font-family: monospace; font-weight: 700; color: #1d4ed8; text-decoration: none; font-size: 0.95rem; }
         .code-link:hover { text-decoration: underline; }
@@ -19,6 +19,12 @@
         .badge-wtj { background: #dbeafe; color: #1e40af; }
         .badge-wtp { background: #ede9fe; color: #5b21b6; }
         .badge-reply { background: #f1f5f9; color: #475569; margin-left: 4px; }
+        .badge-origin { background: #dcfce7; color: #166534; }
+        .badge-foreign { background: #fee2e2; color: #991b1b; }
+        .badge-own { background: #f1f5f9; color: #475569; }
+        .chip-link { display: inline-block; font-family: monospace; font-size: 0.8rem; padding: 1px 5px; border-radius: 3px; text-decoration: none; margin: 2px 3px 0 0; }
+        .chip-foreign { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; font-weight: 700; }
+        .chip-own { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
         .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; }
         .dot-0 { background: #22c55e; }
         .dot-1 { background: #eab308; }
@@ -50,7 +56,7 @@
         <th>Erstellt</th>
         <th>Ampel</th>
         <th>Eindeutige Besucher</th>
-        <th>Duplikate (andere UUIDs)</th>
+        <th>Blob-Ursprung &amp; Verknüpfungen</th>
         <th>Zeichen / Tasten</th>
         <th>Runs / Tab-Wechsel</th>
     </tr>
@@ -62,10 +68,13 @@
         {% set runs = t.runs ?? '-' %}
         {% set tabSwitches = t.tab_switches is defined ? t.tab_switches|length : 0 %}
         {% set pasteCount = share.markers|default([])|filter(m => m.type == 'external_paste')|length %}
+        {% set hasAnyLinks = (share.exact_links|length > 0) or (share.normalized_links|length > 0) %}
 
         <tr>
             <td>
-                <a class="code-link" href="/{{ share.share_code }}" target="_blank">{{ share.share_code }}</a>
+                <a class="code-link" href="{{ share.url }}" target="_blank">
+                    {% if share.parent %}{{ share.parent.share_code }}/{% endif %}{{ share.share_code }}
+                </a>
                 <span class="badge badge-{{ share.editor_type }}">{{ share.editor_type|upper }}</span>
                 {% if share.parent_share_id %}
                     <span class="badge badge-reply">Antwort</span>
@@ -82,9 +91,57 @@
                 {{ share.unique_visitors_count }}
                 <span class="muted">({{ share.total_visits_count }} Aufrufe)</span>
             </td>
-            <td class="{{ share.other_creators_exact_count > 0 ? 'alert-cell' : '' }}">
-                {{ share.other_creators_exact_count }}
+
+            {# Spalte für Blob-Ursprung und verknüpfte Programme #}
+            <td>
+                {% if share.first_exact %}
+                    {% set isForeignOrigin = share.first_exact.creator_uuid != share.creator_uuid %}
+                    <div>
+                        <span class="muted">erster Code:</span>
+                        <a class="code-link" href="{{ share.first_exact.url }}" target="_blank">{{ share.first_exact.share_code }}</a>
+                        <span class="badge {{ isForeignOrigin ? 'badge-foreign' : 'badge-own' }}">
+                                    {{ isForeignOrigin ? 'fremde UUID' : 'eigener Code' }}
+                                </span>
+                        <span class="muted">({{ share.first_exact.created_at|date('d.m. H:i', 'Europe/Zurich') }})</span>
+                    </div>
+                {% elseif share.first_normalized %}
+                    {% set isForeignNorm = share.first_normalized.creator_uuid != share.creator_uuid %}
+                    <div>
+                        <span class="muted">erster Code (~):</span>
+                        <a class="code-link" href="{{ share.first_normalized.url }}" target="_blank">{{ share.first_normalized.share_code }}</a>
+                        <span class="badge {{ isForeignNorm ? 'badge-foreign' : 'badge-own' }}">
+                                    {{ isForeignNorm ? 'fremde UUID' : 'eigener Code' }}
+                                </span>
+                    </div>
+                {% elseif hasAnyLinks %}
+                    <div>
+                        <span class="badge badge-origin">1. Abgabe (Quelle)</span>
+                    </div>
+                {% else %}
+                    <span class="muted">Einzigartig</span>
+                {% endif %}
+
+                {# Liste aller weiteren verknüpften Share-Codes #}
+                {% if hasAnyLinks %}
+                    <div style="margin-top: 4px;">
+                        {% for link in share.exact_links %}
+                            <a href="{{ link.url }}" target="_blank"
+                               class="chip-link {{ link.is_other_user ? 'chip-foreign' : 'chip-own' }}"
+                               title="Exakt identischer Code ({{ link.created_at|date('d.m. H:i', 'Europe/Zurich') }})">
+                                {{ link.share_code }}
+                            </a>
+                        {% endfor %}
+                        {% for link in share.normalized_links %}
+                            <a href="{{ link.url }}" target="_blank"
+                               class="chip-link {{ link.is_other_user ? 'chip-foreign' : 'chip-own' }}"
+                               title="Normalisiert identisch – Kommentare/Leerzeichen abweichend ({{ link.created_at|date('d.m. H:i', 'Europe/Zurich') }})">
+                                ~{{ link.share_code }}
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% endif %}
             </td>
+
             <td>
                 {{ share.blob.char_length ?? 0 }} Z. / {{ keystrokes }} T.
             </td>
