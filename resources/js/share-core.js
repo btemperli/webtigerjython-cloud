@@ -27,10 +27,15 @@ class ShareCoreV2 {
             tab_switches: [],
             started_at: Date.now(),
         };
+
+        this.charOrigins = [];
+        this.pasteCounter = 0;
+        this.pendingPasteId = null;
     }
 
     init() {
         this.bindEditorEvents();
+        this.bindChangeTracking();
         this.bindVisibilityEvents();
 
         if (typeof this.adapter.onRun === 'function') {
@@ -147,6 +152,31 @@ class ShareCoreV2 {
         }, true);
     }
 
+    bindChangeTracking() {
+        if (typeof this.adapter.onChange !== 'function') return;
+
+        this.adapter.onChange((delta, doc) => {
+            const nl = doc.getNewLineCharacter();
+            const startIndex = doc.positionToIndex(delta.start);
+            const textLength = delta.lines.join(nl).length;
+            const currentDocLength = doc.getValue().length;
+
+            const expectedPrevLength = delta.action === 'insert'
+                ? currentDocLength - textLength
+                : currentDocLength + textLength;
+
+            if (this.charOrigins.length !== expectedPrevLength) {
+                this.charOrigins = new Array(Math.max(0, expectedPrevLength)).fill(0);
+            }
+
+            if (delta.action === 'remove') {
+                this.charOrigins.splice(startIndex, textLength);
+            } else if (delta.action === 'insert') {
+                const originId = this.pendingPasteId || 0;
+                this.charOrigins.splice(startIndex, 0, ...new Array(textLength).fill(originId));
+            }
+        });
+    }
     handlePotentialExternalInsert(text, source) {
         const trimmed = text.trim();
         if (trimmed.length < this.config.pasteMinLength) return;
@@ -154,18 +184,72 @@ class ShareCoreV2 {
         const isInternal = this.internalClipboard.some((item) => item === trimmed);
         if (isInternal) return;
 
-        const startLine = this.adapter.getCursorLine();
-        const normalizedText = text.replace(/(\r\n|\r|\n)+$/, '');
-        const lineCount = normalizedText.split(/\r\n|\r|\n/).length;
+        this.pasteCounter += 1;
+        const currentId = this.pasteCounter;
+        this.pendingPasteId = currentId;
 
-        this.externalPasteMarkers.push({
-            type: 'external_paste',
-            source: source,
-            startLine: startLine,
-            endLine: startLine + lineCount - 1,
-            length: trimmed.length,
-            timestamp: Date.now(),
-        });
+        // Erst nach dem aktuellen Event-Loop-Tick zurücksetzen (fängt auch mehrteilige Ace-Inserts ab)
+        setTimeout(() => {
+            if (this.pendingPasteId === currentId) {
+                this.pendingPasteId = null;
+            }
+        }, 0);
+    }
+
+    extractExternalPasteMarkers() {
+        // Exakt denselben String wie doc.getValue() verwenden (inkl. allfälliger \r\n)
+        const rawCode = this.adapter.getCode() || '';
+        const markers = [];
+
+        let line = 1;
+        let col = 0;
+        let activeMarker = null;
+
+        for (let i = 0; i < rawCode.length; i++) {
+            const isCrlf = rawCode[i] === '\r' && rawCode[i + 1] === '\n';
+            const originId = isCrlf
+                ? ((this.charOrigins[i] || 0) || (this.charOrigins[i + 1] || 0))
+                : (this.charOrigins[i] || 0);
+
+            if (originId > 0) {
+                if (!activeMarker) {
+                    activeMarker = {
+                        type: 'external_paste',
+                        source: 'paste',
+                        startLine: line,
+                        startCol: col,
+                        endLine: line,
+                        endCol: col,
+                        length: 0,
+                    };
+                }
+                activeMarker.length += 1;
+            } else if (activeMarker) {
+                activeMarker.endLine = line;
+                activeMarker.endCol = col;
+                markers.push(activeMarker);
+                activeMarker = null;
+            }
+
+            if (isCrlf) {
+                line += 1;
+                col = 0;
+                i += 1; // \n von \r\n überspringen
+            } else if (rawCode[i] === '\n') {
+                line += 1;
+                col = 0;
+            } else {
+                col += 1;
+            }
+        }
+
+        if (activeMarker) {
+            activeMarker.endLine = line;
+            activeMarker.endCol = col;
+            markers.push(activeMarker);
+        }
+
+        return markers;
     }
 
     /* -------------------------------------------------------------------------
@@ -300,7 +384,7 @@ class ShareCoreV2 {
             editor_type: this.adapter.editorType,
             uuid: this.uuid,
             screen_res: this.getScreenResolution(),
-            markers: this.externalPasteMarkers,
+            markers: this.extractExternalPasteMarkers(),
             telemetry: {
                 ...this.telemetry,
                 duration_ms: Date.now() - this.telemetry.started_at,

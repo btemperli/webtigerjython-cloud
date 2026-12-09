@@ -36,6 +36,13 @@ window.ShareAdapter = {
         return ed.getSelectionRange().start.row + 1;
     },
 
+    onChange(callback) {
+        const ed = this.getAceEditor();
+        if (ed && ed.session) {
+            ed.session.on('change', (delta) => callback(delta, ed.session.doc));
+        }
+    },
+
     applyMarkers(markers) {
         const ed = this.getAceEditor();
         if (!ed || typeof ace === 'undefined') return;
@@ -49,14 +56,23 @@ window.ShareAdapter = {
 
             const startRow = Math.max(0, (m.startLine || 1) - 1);
             const endRow = Math.max(startRow, (m.endLine || m.startLine || 1) - 1);
-
             const hasCols = (m.startCol !== undefined && m.endCol !== undefined);
-            const range = hasCols
-                ? new Range(startRow, m.startCol, endRow, m.endCol)
-                : new Range(startRow, 0, endRow, 1);
 
-            const markerType = hasCols ? 'text' : 'fullLine';
-            ed.session.addMarker(range, cssClass, markerType, true);
+            if (!hasCols) {
+                ed.session.addMarker(new Range(startRow, 0, endRow, 1), cssClass, 'fullLine', true);
+                return;
+            }
+
+            // Mehrzeilige Zeichen-Marker pro Zeile aufteilen, damit kein Balken bis zum rechten Rand entsteht
+            for (let row = startRow; row <= endRow; row++) {
+                const lineLength = ed.session.getLine(row).length;
+                const colStart = (row === startRow) ? Math.min(m.startCol, lineLength) : 0;
+                const colEnd = (row === endRow) ? Math.min(m.endCol, lineLength) : lineLength;
+
+                if (colEnd > colStart) {
+                    ed.session.addMarker(new Range(row, colStart, row, colEnd), cssClass, 'text', true);
+                }
+            }
         });
 
         ed.selection.setRange(new Range(0, 0, 0, 0));
