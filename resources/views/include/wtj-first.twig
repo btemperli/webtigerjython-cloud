@@ -248,13 +248,13 @@
 {#        return uuid;#}
 {#    }#}
 
-{#    function getUrl() {#}
-{#        let addon = '';#}
-{#        if (window.location.pathname.startsWith('/web')) {#}
-{#            addon = '/web';#}
-{#        }#}
-{#        return `${window.location.protocol}//${window.location.hostname}${addon}`;#}
-{#    }#}
+    function getUrl() {
+        let addon = '';
+        if (window.location.pathname.startsWith('/web')) {
+            addon = '/web';
+        }
+        return `${window.location.protocol}//${window.location.hostname}${addon}`;
+    }
 
 {#    function shareCurrentCode() {#}
 {#        const currentCode = sessionStorage.getItem("WebTJ-program");#}
@@ -385,15 +385,15 @@
 {#        });#}
 {#    }#}
 
-    // function restart() {
-{#        window.location.href = getUrl() + '';#}
-{#    }#}
+    function restart() {
+        window.location.href = getUrl() + '';
+    }
 
-{#    function addElementAfter(el, insertElement) {#}
-{#        if (el && el.parentNode) {#}
-{#            el.parentNode.insertBefore(insertElement, el.nextSibling);#}
-{#        }#}
-{#    }#}
+    function addElementAfter(el, insertElement) {
+        if (el && el.parentNode) {
+            el.parentNode.insertBefore(insertElement, el.nextSibling);
+        }
+    }
 
     // set python-version to 3.
     localStorage.setItem("WebTJ-python-version", "true");
@@ -401,15 +401,15 @@
     // add presaved code.
     sessionStorage.setItem("WebTJ-program", codeOrigin);
 
-{#    const buttonsData = [#}
-{#        {#}
-{#            id: 'new',#}
-{#            icon: 'icon-file.svg',#}
-{#            click: restart,#}
-{#            text: 'neustart',#}
-{#            mouseover: 'Neustart mit leerem Code',#}
-{#            active: state === stateReturned || state === stateShared#}
-{#        },#}
+    const buttonsData = [
+        {
+            id: 'new',
+            icon: 'icon-file.svg',
+            click: restart,
+            text: 'neustart',
+            mouseover: 'Neustart mit leerem Code',
+            active: state === stateReturned || state === stateShared
+        }
 {#        {#}
 {#            id: 'return',#}
 {#            icon: 'icon-return.svg',#}
@@ -426,35 +426,35 @@
 {#            click: shareCurrentCode,#}
 {#            active: true#}
 {#        }#}
-{#    ];#}
+    ];
 
-    // document.addEventListener( "DOMContentLoaded", () => {
-{#        for (const buttonData of buttonsData) {#}
-{#            const buttonWrapper = document.createElement('li');#}
-{#            const button = document.createElement('div');#}
-{#            const buttonText = document.createElement('div');#}
-{#            const icon = document.createElement('img');#}
-{#            buttonWrapper.setAttribute('id', `${buttonData.id}-button-wrapper`);#}
-{#            buttonWrapper.classList.add('button-container-wrapper');#}
-{#            button.setAttribute('id', `${buttonData.id}-button`);#}
-{#            button.setAttribute('title', buttonData.mouseover);#}
-{#            button.classList.add('button-container');#}
-{#            if (!buttonData.active) {#}
-{#                button.classList.add('-inactive');#}
-{#                buttonWrapper.classList.add('-inactive');#}
-{#            }#}
-{#            buttonText.classList.add('button-text');#}
-{#            buttonText.innerHTML = buttonData.text;#}
-{#            icon.setAttribute('src', `/assets/images/${buttonData.icon}`);#}
-{#            icon.classList.add('img');#}
+    document.addEventListener( "DOMContentLoaded", () => {
+        for (const buttonData of buttonsData) {
+            const buttonWrapper = document.createElement('li');
+            const button = document.createElement('div');
+            const buttonText = document.createElement('div');
+            const icon = document.createElement('img');
+            buttonWrapper.setAttribute('id', `${buttonData.id}-button-wrapper`);
+            buttonWrapper.classList.add('button-container-wrapper');
+            button.setAttribute('id', `${buttonData.id}-button`);
+            button.setAttribute('title', buttonData.mouseover);
+            button.classList.add('button-container');
+            if (!buttonData.active) {
+                button.classList.add('-inactive');
+                buttonWrapper.classList.add('-inactive');
+            }
+            buttonText.classList.add('button-text');
+            buttonText.innerHTML = buttonData.text;
+            icon.setAttribute('src', `/assets/images/${buttonData.icon}`);
+            icon.classList.add('img');
 
-{#            addElementAfter(document.querySelector('[data-translate="stop-button-hover"]'), buttonWrapper);#}
-{#            document.getElementById(`${buttonData.id}-button-wrapper`).addEventListener('click', buttonData.click);#}
-{#            document.getElementById(`${buttonData.id}-button-wrapper`).appendChild(button);#}
-{#            document.getElementById(`${buttonData.id}-button-wrapper`).appendChild(buttonText);#}
-{#            document.getElementById(`${buttonData.id}-button`).appendChild(icon);#}
-{#        }#}
-{#    });#}
+            addElementAfter(document.querySelector('[data-translate="stop-button-hover"]'), buttonWrapper);
+            document.getElementById(`${buttonData.id}-button-wrapper`).addEventListener('click', buttonData.click);
+            document.getElementById(`${buttonData.id}-button-wrapper`).appendChild(button);
+            document.getElementById(`${buttonData.id}-button-wrapper`).appendChild(buttonText);
+            document.getElementById(`${buttonData.id}-button`).appendChild(icon);
+        }
+    });
 </script>
 
 {% endif %}
