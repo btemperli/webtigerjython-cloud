@@ -253,6 +253,7 @@ class ShareV2Controller extends Controller
             'markers' => $visibleMarkers,
             'return' => $returnCode !== null,
             'is_admin' => $isAdmin,
+            'creator_uuid' => $isAdmin ? $share->creator_uuid : null,
             'telemetry' => $isAdmin ? $share->telemetry : null,
             'visits' => $isAdmin ? $share->visits()->orderBy('created_at')->get() : null,
         ]);

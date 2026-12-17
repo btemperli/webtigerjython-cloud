@@ -4,6 +4,9 @@
             <strong>Admin v2</strong>
             <span>Code: <code>{{ share_code }}{% if return_code %}/{{ return_code }}{% endif %}</code></span>
             <span>Besucher: <strong>{{ visits|length }}</strong></span>
+            {% if creator_uuid %}
+                <span>Creator: <code title="{{ creator_uuid }}">{{ creator_uuid|slice(0, 8) }}</code></span>
+            {% endif %}
             {% if telemetry %}
                 <span>Tasten: <strong>{{ telemetry.keystrokes|default('-') }}</strong></span>
                 <span>Runs: <strong>{{ telemetry.runs|default('-') }}</strong></span>

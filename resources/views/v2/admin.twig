@@ -22,6 +22,8 @@
         .badge-origin { background: #dcfce7; color: #166534; }
         .badge-foreign { background: #fee2e2; color: #991b1b; }
         .badge-own { background: #f1f5f9; color: #475569; }
+        .uuid-chip { font-family: monospace; font-size: 0.82rem; white-space: nowrap; }
+        .uuid-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; border: 1px solid rgba(0,0,0,0.15); }
         .chip-link { display: inline-block; font-family: monospace; font-size: 0.8rem; padding: 1px 5px; border-radius: 3px; text-decoration: none; margin: 2px 3px 0 0; }
         .chip-foreign { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; font-weight: 700; }
         .chip-own { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
@@ -56,6 +58,7 @@
         <th>Erstellt</th>
         <th>Ampel</th>
         <th>Eindeutige Besucher</th>
+        <th>Creator-UUID</th>
         <th>Blob-Ursprung &amp; Verknüpfungen</th>
         <th>Zeichen / Tasten</th>
         <th>Runs / Tab-Wechsel</th>
@@ -90,6 +93,15 @@
             <td class="{{ share.unique_visitors_count > 1 ? 'alert-cell' : '' }}">
                 {{ share.unique_visitors_count }}
                 <span class="muted">({{ share.total_visits_count }} Aufrufe)</span>
+            </td>
+
+            <td>
+                {% if share.creator_uuid %}
+                    <span class="uuid-chip" title="{{ share.creator_uuid }}">
+            <span class="uuid-dot" style="background-color: #{{ share.creator_uuid|slice(0, 6) }};"></span>{{ share.creator_uuid|slice(0, 8) }}</span>
+                {% else %}
+                    <span class="muted">-</span>
+                {% endif %}
             </td>
 
             {# Spalte für Blob-Ursprung und verknüpfte Programme #}
