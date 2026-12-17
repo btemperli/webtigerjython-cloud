@@ -32,8 +32,13 @@
                     <tbody>
                     {% for v in visits %}
                         <tr>
-                            <td>{{ v.created_at|date('d.m.Y H:i:s', 'Europe/Zurich') }}</td>
-                            <td>{{ v.is_creator ? 'CREATOR' : 'VISITOR' }}</td>
+                            <td>
+                                {% if v.created_at %}
+                                    {{ (v.created_at|date('Y-m-d H:i:s', false) ~ ' UTC')|date('d.m.Y H:i:s', 'Europe/Zurich') }}
+                                {% else %}
+                                    -
+                                {% endif %}
+                            </td>                            <td>{{ v.is_creator ? 'CREATOR' : 'VISITOR' }}</td>
                             <td title="{{ v.uuid }}"><code>{{ v.uuid|slice(0, 8) }}</code></td>
                             <td>{{ v.ip_address|default('-') }}</td>
                             <td>{{ v.screen_res|default('-') }}</td>

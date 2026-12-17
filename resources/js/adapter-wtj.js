@@ -80,7 +80,7 @@ window.ShareAdapter = {
 
     onRun(callback) {
         // Run-Button von WebTigerJython (analog zu stop-button-hover)
-        const runBtn = document.querySelector('[data-translate="run-button-hover"]');
+        const runBtn = document.querySelector('[data-translate="start-button-hover"]');
         if (runBtn) {
             runBtn.addEventListener('click', callback);
         }
